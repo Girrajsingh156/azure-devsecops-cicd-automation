@@ -1,0 +1,13 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+!*.tfvars.example
+infracost-usage.yml
+drift-report.json
+.DS_Store
+__pycache__/
+*.pyc
+.env

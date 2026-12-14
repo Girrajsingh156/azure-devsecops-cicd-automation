@@ -1,0 +1,15 @@
+parameters:
+  - name: stageName
+    type: string
+  - name: status
+    type: string
+
+steps:
+  - bash: |
+      python3 scripts/send-notification.py \
+        --status "${{ parameters.status }}" \
+        --environment "${{ parameters.stageName }}" \
+        --summary "Pipeline $(Build.BuildNumber) finished with status ${{ parameters.status }}"
+    displayName: 'Send Deployment / Failure Notification'
+    env:
+      ALERT_WEBHOOK_URL: $(ALERT_WEBHOOK_URL)

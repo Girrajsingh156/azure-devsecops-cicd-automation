@@ -1,0 +1,20 @@
+parameters:
+  - name: workingDirectory
+    type: string
+
+steps:
+  - bash: |
+      set -euo pipefail
+      curl -fsSL https://raw.githubusercontent.com/infracost/infracost/master/scripts/install.sh | sh
+      infracost breakdown \
+        --path "${{ parameters.workingDirectory }}" \
+        --format json \
+        --out-file "$(Build.ArtifactStagingDirectory)/infracost-report.json"
+      infracost output --path "$(Build.ArtifactStagingDirectory)/infracost-report.json" --format table
+    displayName: 'Run Infracost Monthly Estimate'
+    env:
+      INFRACOST_API_KEY: $(INFRACOST_API_KEY)
+
+  - publish: '$(Build.ArtifactStagingDirectory)/infracost-report.json'
+    artifact: 'infracost-report'
+    displayName: 'Publish Infracost Report'

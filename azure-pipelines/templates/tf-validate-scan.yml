@@ -1,0 +1,37 @@
+parameters:
+  - name: workingDirectory
+    type: string
+  - name: terraformVersion
+    type: string
+    default: '1.8.5'
+
+steps:
+  - task: TerraformInstaller@1
+    displayName: 'Install Terraform ${{ parameters.terraformVersion }}'
+    inputs:
+      terraformVersion: '${{ parameters.terraformVersion }}'
+
+  - bash: |
+      set -euo pipefail
+      terraform -chdir="${{ parameters.workingDirectory }}" fmt -check -recursive
+      terraform -chdir="${{ parameters.workingDirectory }}" init -backend=false -input=false
+      terraform -chdir="${{ parameters.workingDirectory }}" validate
+    displayName: 'Terraform Format, Init & Validate'
+
+  - bash: |
+      set -euo pipefail
+      pip install --quiet checkov
+      checkov -d "${{ parameters.workingDirectory }}" --config-file policies/.checkov.yaml
+    displayName: 'Checkov IaC Security Scan'
+
+  - bash: |
+      set -euo pipefail
+      curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+      trivy config --config policies/trivy.yaml "${{ parameters.workingDirectory }}"
+    displayName: 'Trivy Misconfiguration Scan'
+
+  - bash: |
+      set -euo pipefail
+      curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.18.4/gitleaks_8.18.4_linux_x64.tar.gz | tar -xz -C /usr/local/bin gitleaks
+      gitleaks detect --source . --config policies/.gitleaks.toml --no-git --verbose
+    displayName: 'Gitleaks Secret Scan'

@@ -1,0 +1,80 @@
+trigger:
+  branches:
+    include:
+      - main
+      - release/*
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+variables:
+  - name: terraformVersion
+    value: '1.8.5'
+  - name: workingDirectory
+    value: '$(System.DefaultWorkingDirectory)/terraform'
+
+stages:
+  - stage: ValidateAndScan
+    displayName: 'Validate, Security Scan & Infracost'
+    jobs:
+      - job: StaticAnalysis
+        displayName: 'Terraform Validate + Checkov + Trivy + Gitleaks'
+        steps:
+          - template: templates/tf-validate-scan.yml
+            parameters:
+              workingDirectory: '$(workingDirectory)/environments/dev'
+              terraformVersion: '$(terraformVersion)'
+
+          - template: templates/infracost-estimate.yml
+            parameters:
+              workingDirectory: '$(workingDirectory)/environments/dev'
+
+      - job: NotifyValidationFailure
+        dependsOn: StaticAnalysis
+        condition: failed()
+        steps:
+          - template: templates/notify-deployment.yml
+            parameters:
+              stageName: 'ValidateAndScan'
+              status: 'FAILED'
+
+  - stage: DeployDev
+    displayName: 'Deploy to Dev'
+    dependsOn: ValidateAndScan
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - template: templates/tf-plan-apply.yml
+        parameters:
+          environment: 'dev'
+          serviceConnection: 'sc-azure-oidc-dev'
+          workingDirectory: '$(workingDirectory)/environments/dev'
+          terraformVersion: '$(terraformVersion)'
+
+  - stage: DeployUAT
+    displayName: 'Deploy to UAT'
+    dependsOn: DeployDev
+    condition: succeeded()
+    jobs:
+      - template: templates/tf-plan-apply.yml
+        parameters:
+          environment: 'uat'
+          serviceConnection: 'sc-azure-oidc-uat'
+          workingDirectory: '$(workingDirectory)/environments/uat'
+          terraformVersion: '$(terraformVersion)'
+
+  - stage: DeployProd
+    displayName: 'Deploy to Production'
+    dependsOn: DeployUAT
+    condition: succeeded()
+    jobs:
+      - template: templates/tf-plan-apply.yml
+        parameters:
+          environment: 'prod'
+          serviceConnection: 'sc-azure-oidc-prod'
+          workingDirectory: '$(workingDirectory)/environments/prod'
+          terraformVersion: '$(terraformVersion)'

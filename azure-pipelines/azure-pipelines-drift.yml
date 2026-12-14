@@ -1,0 +1,51 @@
+schedules:
+  - cron: '0 6 * * 1-5'
+    displayName: 'Weekday Morning Drift Detection'
+    branches:
+      include:
+        - main
+    always: true
+
+trigger: none
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+stages:
+  - stage: DriftCheck
+    displayName: 'Terraform Infrastructure Drift Detection'
+    jobs:
+      - job: CheckEnvironments
+        strategy:
+          matrix:
+            dev:
+              ENV_NAME: 'dev'
+              SC_NAME: 'sc-azure-oidc-dev'
+            uat:
+              ENV_NAME: 'uat'
+              SC_NAME: 'sc-azure-oidc-uat'
+            prod:
+              ENV_NAME: 'prod'
+              SC_NAME: 'sc-azure-oidc-prod'
+        steps:
+          - task: AzureCLI@2
+            displayName: 'Run OIDC Drift Check ($(ENV_NAME))'
+            inputs:
+              azureSubscription: '$(SC_NAME)'
+              scriptType: 'bash'
+              scriptLocation: 'inlineScript'
+              addSpnToEnvironment: true
+              inlineScript: |
+                export ARM_USE_OIDC=true
+                export ARM_CLIENT_ID=$servicePrincipalId
+                export ARM_TENANT_ID=$tenantId
+                export ARM_OIDC_TOKEN=$idToken
+                chmod +x scripts/detect-drift.sh
+                ./scripts/detect-drift.sh "$(System.DefaultWorkingDirectory)/terraform/environments/$(ENV_NAME)"
+            continueOnError: false
+
+          - template: templates/notify-deployment.yml
+            parameters:
+              stageName: 'DriftCheck-$(ENV_NAME)'
+              status: 'FAILED'
+            condition: failed()

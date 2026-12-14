@@ -1,0 +1,9 @@
+framework:
+  - terraform
+  - bicep
+soft-fail: false
+compact: true
+quiet: true
+output:
+  - cli
+  - sarif
